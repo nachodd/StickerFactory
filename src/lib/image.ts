@@ -1,10 +1,12 @@
+import { t } from '../i18n';
+
 export const uid = () => Math.random().toString(36).slice(2, 10) + Date.now().toString(36).slice(-4);
 
 export function loadImage(src: string): Promise<HTMLImageElement> {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => resolve(img);
-    img.onerror = () => reject(new Error('No se pudo cargar la imagen'));
+    img.onerror = () => reject(new Error(t.errors.imageLoad));
     img.src = src;
   });
 }
@@ -20,7 +22,7 @@ export function fileToDataUrl(file: Blob): Promise<string> {
 
 export function canvasToBlob(canvas: HTMLCanvasElement, type = 'image/png', quality?: number): Promise<Blob> {
   return new Promise((resolve, reject) =>
-    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error('No se pudo generar la imagen'))), type, quality),
+    canvas.toBlob((b) => (b ? resolve(b) : reject(new Error(t.errors.imageCreate))), type, quality),
   );
 }
 

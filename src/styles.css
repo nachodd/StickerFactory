@@ -151,3 +151,10 @@ input[type=range] { accent-color: var(--pink); width: 100%; }
   .panel { border-left: 0; border-top: 1px solid var(--line); }
   .dropzone { margin: 16px; }
 }
+.range-row { display: flex; align-items: center; gap: 10px; }
+.range-row output { min-width: 3.2em; text-align: right; font-size: 13px; color: var(--muted); font-variant-numeric: tabular-nums; }
+.field > .range-row { font-weight: 400; }
+.seg.patterns { border-radius: 16px; margin: 6px 0 4px; }
+.seg .swatches { display: inline-flex; margin-right: 6px; vertical-align: -2px; }
+.seg .swatches i { width: 10px; height: 10px; border-radius: 50%; margin-left: -3px; border: 1.5px solid #fff; }
+.seg .swatches i:first-child { margin-left: 0; }

@@ -1,4 +1,5 @@
 import { useEffect, useMemo, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { cmToPx, setPngDpi } from '../lib/export';
 import { canvasToBlob, downloadBlob, loadImage } from '../lib/image';
 import { addOutline } from '../lib/outline';
@@ -6,7 +7,7 @@ import type { SavedSticker } from '../types';
 
 const PAPERS = {
   A4: { w: 210, h: 297, label: 'A4' },
-  Carta: { w: 215.9, h: 279.4, label: 'Carta' },
+  Letter: { w: 215.9, h: 279.4, label: t.sheet.letter },
 } as const;
 type Paper = keyof typeof PAPERS;
 
@@ -63,8 +64,12 @@ export function SheetView({
   onDelete,
   onEdit,
   onBack,
+  onExport,
+  onImport,
 }: {
   stickers: SavedSticker[];
+  onExport: () => void;
+  onImport: (f: File) => void;
   onDelete: (id: string) => void;
   onEdit: (s: SavedSticker) => void;
   onBack: () => void;
@@ -170,7 +175,7 @@ export function SheetView({
         if (i > 0) doc.addPage([P.w, P.h]);
         doc.addImage(c.toDataURL('image/png'), 'PNG', 0, 0, P.w, P.h, undefined, 'FAST');
       });
-      doc.save(`stickers-${paper}.pdf`);
+      doc.save(`stickers-${P.label}.pdf`);
     } finally {
       setBusy(false);
     }
@@ -181,7 +186,7 @@ export function SheetView({
     try {
       const canvases = await renderPages();
       for (let i = 0; i < canvases.length; i++) {
-        downloadBlob(await setPngDpi(await canvasToBlob(canvases[i]), 300), `stickers-${paper}-hoja${i + 1}.png`);
+        downloadBlob(await setPngDpi(await canvasToBlob(canvases[i]), 300), `stickers-${P.label}-${t.files.sheet}${i + 1}.png`);
       }
     } finally {
       setBusy(false);
@@ -194,12 +199,30 @@ export function SheetView({
     <div className="sheet">
       <section className="sheet-list">
         <div className="row between">
-          <h2>Mi colección</h2>
+          <h2>{t.sheet.title}</h2>
           <button className="btn ghost" onClick={onBack}>
-            ← Volver al editor
+            {t.sheet.back}
           </button>
         </div>
-        {stickers.length === 0 && <p className="hint">Todavía no guardaste stickers. En el editor, andá a “Exportar” → “Guardar en mi colección”.</p>}
+        <div className="row wrap">
+          <label className="btn sm" title={t.sheet.importTitle}>
+            {t.sheet.import}
+            <input
+              type="file"
+              accept="application/json,.json"
+              hidden
+              onChange={(e) => {
+                const f = e.target.files?.[0];
+                if (f) onImport(f);
+                e.target.value = '';
+              }}
+            />
+          </label>
+          <button className="btn sm" disabled={!stickers.length} onClick={onExport} title={t.sheet.exportTitle}>
+            {t.sheet.export}
+          </button>
+        </div>
+        {stickers.length === 0 && <p className="hint">{t.sheet.empty}</p>}
         <ul className="saved">
           {stickers.map((s) => {
             const e = entries[s.id] ?? { cm: 5, qty: 1 };
@@ -211,19 +234,19 @@ export function SheetView({
                 <div className="saved-info">
                   <b>{s.name}</b>
                   <label>
-                    Tamaño
+                    {t.sheet.size}
                     <input type="number" min={1.5} max={20} step={0.5} value={e.cm} onChange={(ev) => setEntry(s.id, { cm: +ev.target.value })} /> cm
                   </label>
                   <label>
-                    Cantidad
+                    {t.sheet.quantity}
                     <input type="number" min={0} max={60} value={e.qty} onChange={(ev) => setEntry(s.id, { qty: +ev.target.value })} />
                   </label>
                   <div className="row">
                     <button className="btn sm" onClick={() => onEdit(s)}>
-                      Editar
+                      {t.sheet.edit}
                     </button>
-                    <button className="btn sm danger" onClick={() => confirm(`¿Borrar “${s.name}” de tu colección?`) && onDelete(s.id)}>
-                      Borrar
+                    <button className="btn sm danger" onClick={() => confirm(t.sheet.confirmRemove(s.name)) && onDelete(s.id)}>
+                      {t.sheet.remove}
                     </button>
                   </div>
                 </div>
@@ -243,12 +266,12 @@ export function SheetView({
             ))}
           </div>
           <label className="inline">
-            Separación
+            {t.sheet.gap}
             <input type="number" min={0} max={15} value={gap} onChange={(e) => setGap(+e.target.value)} /> mm
           </label>
           <label className="check">
             <input type="checkbox" checked={cutLine} onChange={(e) => setCutLine(e.target.checked)} />
-            Línea de corte gris
+            {t.sheet.cutLine}
           </label>
         </div>
         <canvas ref={previewRef} className="page-preview" />
@@ -258,7 +281,7 @@ export function SheetView({
               ‹
             </button>
             <span>
-              Hoja {pageIdx + 1} de {pages.length}
+              {t.sheet.pageOf(pageIdx + 1, pages.length)}
             </span>
             <button className="btn sm" disabled={pageIdx >= pages.length - 1} onClick={() => setPage(pageIdx + 1)}>
               ›
@@ -267,13 +290,13 @@ export function SheetView({
         )}
         <div className="row center">
           <button className="btn primary" disabled={busy || !pages[0]?.length} onClick={downloadPdf}>
-            {busy ? 'Generando…' : 'Descargar PDF'}
+            {busy ? t.sheet.generating : t.sheet.downloadPdf}
           </button>
           <button className="btn" disabled={busy || !pages[0]?.length} onClick={downloadPng}>
             PNG 300 dpi
           </button>
         </div>
-        <p className="hint center">Al imprimir el PDF elegí “Tamaño real / 100%” para que las medidas sean exactas.</p>
+        <p className="hint center">{t.sheet.printHint}</p>
       </section>
     </div>
   );

@@ -1,15 +1,16 @@
 import { accessoryById } from '../accessories/library';
+import { t } from '../i18n';
 import type { BorderSettings, CustomAccessory, Design, Layer } from '../types';
 import { uid } from './image';
 
 export const DESIGN_SIZE = 800;
 
 export const BORDER_PRESETS: { name: string; border: Partial<BorderSettings> }[] = [
-  { name: 'Blanco clásico', border: { width: 14, color: '#ffffff', smooth: 10, outlineWidth: 0 } },
-  { name: 'Blanco + rosa', border: { width: 12, color: '#ffffff', smooth: 10, outlineWidth: 5, outlineColor: '#f4a6b7' } },
-  { name: 'Grueso pastel', border: { width: 20, color: '#fde3e8', smooth: 14, outlineWidth: 0 } },
-  { name: 'Fino', border: { width: 6, color: '#ffffff', smooth: 4, outlineWidth: 0 } },
-  { name: 'Sin borde', border: { width: 0, outlineWidth: 0 } },
+  { name: t.border.presets.classicWhite, border: { width: 14, color: '#ffffff', smooth: 10, outlineWidth: 0 } },
+  { name: t.border.presets.whitePink, border: { width: 12, color: '#ffffff', smooth: 10, outlineWidth: 5, outlineColor: '#f4a6b7' } },
+  { name: t.border.presets.thickPastel, border: { width: 20, color: '#fde3e8', smooth: 14, outlineWidth: 0 } },
+  { name: t.border.presets.thin, border: { width: 6, color: '#ffffff', smooth: 4, outlineWidth: 0 } },
+  { name: t.border.presets.none, border: { width: 0, outlineWidth: 0 } },
 ];
 
 export function createDesign(faceSrc: string, w: number, h: number): Design {

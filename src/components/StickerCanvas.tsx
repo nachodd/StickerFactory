@@ -1,9 +1,10 @@
 import Konva from 'konva';
 import { useCallback, useEffect, useImperativeHandle, useMemo, useRef, useState, type Ref } from 'react';
-import { Circle, Group, Image as KImage, Layer as KLayer, Rect, Stage, Transformer } from 'react-konva';
+import { Circle, Group, Image as KImage, Layer as KLayer, Path, Rect, Stage, Transformer } from 'react-konva';
 import { accessoryById, svgToDataUrl } from '../accessories/library';
 import { addOutline, trimCanvas } from '../lib/outline';
-import type { CustomAccessory, Design, Layer, Transform } from '../types';
+import { BUTTERFLY_PATH, NOTE_PATH, heartPath, makePieces, sparklePath, starPath, type Piece, type PieceKind } from '../lib/backdrop';
+import type { BackgroundSettings, CustomAccessory, Design, Layer, Transform } from '../types';
 
 import { DESIGN_SIZE } from '../lib/design';
 const PREVIEW_SCALE = 0.75;
@@ -41,38 +42,53 @@ function useHtmlImage(src: string | null | undefined) {
   return img;
 }
 
-function mulberry32(a: number) {
-  return () => {
-    a |= 0;
-    a = (a + 0x6d2b79f5) | 0;
-    let t = Math.imul(a ^ (a >>> 15), 1 | a);
-    t = (t + Math.imul(t ^ (t >>> 7), 61 | t)) ^ t;
-    return ((t ^ (t >>> 14)) >>> 0) / 4294967296;
-  };
+const PATHS: Partial<Record<PieceKind, string>> = {
+  estrellas: starPath(1, 0.5),
+  destellos: sparklePath(1),
+  corazones: heartPath(0.9),
+  mariposas: BUTTERFLY_PATH,
+  notas: NOTE_PATH,
+};
+
+function PieceShape({ p }: { p: Piece }) {
+  const r = p.size / 2;
+  const common = { x: p.x, y: p.y, rotation: p.rotation, opacity: 0.88, listening: false };
+  switch (p.kind) {
+    case 'confeti': {
+      const w = p.size * (0.7 + p.v * 0.6);
+      const h = p.size * 0.45;
+      return <Rect {...common} width={w} height={h} offsetX={w / 2} offsetY={h / 2} fill={p.color} cornerRadius={2} />;
+    }
+    case 'lunares':
+      return <Circle {...common} radius={r} fill={p.color} />;
+    case 'burbujas':
+      return (
+        <Group {...common}>
+          <Circle radius={r} stroke={p.color} strokeWidth={Math.max(1.5, r * 0.18)} />
+          <Circle x={-r * 0.35} y={-r * 0.35} radius={r * 0.18} fill={p.color} />
+        </Group>
+      );
+    case 'flores':
+      return (
+        <Group {...common}>
+          {[0, 1, 2, 3, 4].map((i) => {
+            const a = (Math.PI * 2 * i) / 5;
+            return <Circle key={i} x={Math.cos(a) * r * 0.55} y={Math.sin(a) * r * 0.55} radius={r * 0.45} fill={p.color} />;
+          })}
+          <Circle radius={r * 0.32} fill={p.v > 0.5 ? '#ffffff' : '#f9d77e'} />
+        </Group>
+      );
+    default:
+      return <Path {...common} data={PATHS[p.kind]} scaleX={r} scaleY={r} fill={p.color} rotation={p.kind === 'notas' ? (p.rotation % 50) - 25 : p.rotation} />;
+  }
 }
 
-const CONFETTI_COLORS = ['#f7a8b8', '#9fd8e0', '#f9d77e', '#b8e0b0', '#c9b6f2', '#f9c08f'];
-
-function Confetti({ radius, seed }: { radius: number; seed: number }) {
-  const pieces = useMemo(() => {
-    const rnd = mulberry32(seed);
-    return Array.from({ length: 46 }, () => {
-      const a = rnd() * Math.PI * 2;
-      const d = Math.sqrt(rnd()) * radius * 0.88;
-      return {
-        x: Math.cos(a) * d,
-        y: Math.sin(a) * d,
-        w: 10 + rnd() * 12,
-        h: 6 + rnd() * 5,
-        r: rnd() * 180,
-        c: CONFETTI_COLORS[Math.floor(rnd() * CONFETTI_COLORS.length)],
-      };
-    });
-  }, [radius, seed]);
+function Backdrop({ bg }: { bg: BackgroundSettings }) {
+  const pieces = useMemo(() => makePieces(bg), [bg]);
   return (
     <>
       {pieces.map((p, i) => (
-        <Rect key={i} x={p.x} y={p.y} width={p.w} height={p.h} offsetX={p.w / 2} offsetY={p.h / 2} rotation={p.r} fill={p.c} cornerRadius={2} opacity={0.85} />
+        <PieceShape key={i} p={p} />
       ))}
     </>
   );
@@ -240,7 +256,7 @@ export function StickerCanvas({ design, onChange, selectedId, onSelect, customAc
         {bg.kind === 'circle' && (
           <Group x={DESIGN_SIZE / 2} y={DESIGN_SIZE / 2} listening={false}>
             <Circle radius={bg.radius} fill={bg.color} />
-            {bg.confetti && <Confetti radius={bg.radius} seed={bg.confettiSeed} />}
+            {bg.confetti && <Backdrop bg={bg} />}
           </Group>
         )}
         {behind.map((l) => (

@@ -3,9 +3,11 @@ import { CutoutEditor } from './components/CutoutEditor';
 import { AccessoriesPanel, BorderPanel, ExportPanel } from './components/Panels';
 import { SheetView } from './components/SheetView';
 import { StickerCanvas, type StickerCanvasHandle } from './components/StickerCanvas';
+import { t } from './i18n';
 import { createDesign, newAccessoryLayer, newCustomLayer } from './lib/design';
-import { exportPrintPng, exportWhatsApp, renderAtSize } from './lib/export';
+import { exportPrintPng, exportWhatsApp, renderOriginal } from './lib/export';
 import { canvasToBlob, downloadBlob, fileToDataUrl, imageToCanvas, loadImage, uid } from './lib/image';
+import { exportCollection, parseCollection } from './lib/collectionFile';
 import { storage } from './lib/storage';
 import type { CustomAccessory, Design, SavedSticker } from './types';
 
@@ -35,8 +37,8 @@ export default function App() {
 
   useEffect(() => {
     if (!toast) return;
-    const t = setTimeout(() => setToast(null), 2600);
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => setToast(null), 2600);
+    return () => clearTimeout(timer);
   }, [toast]);
 
   // el lienzo se adapta al espacio disponible
@@ -152,7 +154,7 @@ export default function App() {
       await fn();
     } catch (e) {
       console.error(e);
-      setToast('Algo falló al exportar 😕');
+      setToast(t.toast.exportFailed);
     } finally {
       setBusy(false);
     }
@@ -172,8 +174,9 @@ export default function App() {
 
   const saveToCollection = (name: string) =>
     withBusy(async () => {
-      const c = renderAtSize(canvasRef.current!, 1800);
-      if (!c || !design) return;
+      if (!design) return;
+      const c = renderOriginal(canvasRef.current!, design.face.scaleX);
+      if (!c) return;
       const s: SavedSticker = {
         id: uid(),
         name,
@@ -185,28 +188,57 @@ export default function App() {
       };
       await storage.put('stickers', s);
       setSaved((l) => [s, ...l]);
-      setToast(`“${name}” guardado en tu colección ★`);
+      setToast(t.toast.saved(name));
     });
+
+  async function exportCol() {
+    try {
+      const blob = await exportCollection(saved, custom);
+      downloadBlob(blob, `${t.files.collection}-${new Date().toISOString().slice(0, 10)}.json`);
+    } catch (e) {
+      console.error(e);
+      setToast(t.toast.collectionExportFailed);
+    }
+  }
+
+  async function importCol(file: File) {
+    try {
+      const data = await parseCollection(file);
+      for (const a of data.accessories) await storage.put('accessories', a);
+      for (const s of data.stickers) await storage.put('stickers', s);
+      // mismo id = mismo sticker: el importado reemplaza al local
+      const merge = <T extends { id: string }>(local: T[], incoming: T[]) => {
+        const ids = new Set(incoming.map((x) => x.id));
+        return [...local.filter((x) => !ids.has(x.id)), ...incoming];
+      };
+      setCustom((l) => merge(l, data.accessories));
+      setSaved((l) => merge(l, data.stickers).sort((a, b) => b.createdAt - a.createdAt));
+      setToast(t.toast.imported(data.stickers.length));
+    } catch (e) {
+      console.error(e);
+      setToast(e instanceof Error ? e.message : t.toast.collectionImportFailed);
+    }
+  }
 
   /* ---------------- vistas ---------------- */
 
   const header = (
     <header className="top">
       <div className="brand" onClick={() => setView(design ? 'edit' : 'upload')}>
-        <span className="logo">✿</span> Fábrica de Stickers
+        <span className="logo">✿</span> {t.appName}
       </div>
       <nav>
         {design && view !== 'edit' && view !== 'cutout' && (
           <button className="btn ghost" onClick={() => setView('edit')}>
-            Editor
+            {t.nav.editor}
           </button>
         )}
         <label className="btn ghost">
-          Nueva foto
+          {t.nav.newPhoto}
           <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
         </label>
         <button className={`btn ${view === 'sheet' ? 'primary' : 'ghost'}`} onClick={() => setView('sheet')}>
-          Mi colección · {saved.length}
+          {t.nav.collection(saved.length)}
         </button>
       </nav>
     </header>
@@ -236,6 +268,8 @@ export default function App() {
         {header}
         <SheetView
           stickers={saved}
+          onExport={exportCol}
+          onImport={importCol}
           onBack={() => setView(design ? 'edit' : 'upload')}
           onDelete={async (id) => {
             await storage.remove('stickers', id);
@@ -248,6 +282,7 @@ export default function App() {
             setView('edit');
           }}
         />
+        {toast && <div className="toast">{toast}</div>}
       </div>
     );
   }
@@ -269,15 +304,15 @@ export default function App() {
             />
           )}
           <div className="stage-tools">
-            <button className="btn sm" onClick={undo} disabled={!history.length} title="Deshacer (⌘Z)">
+            <button className="btn sm" onClick={undo} disabled={!history.length} title={t.editor.undoTitle}>
               ↶
             </button>
-            <button className="btn sm" onClick={() => source && setView('cutout')} disabled={!source} title="Volver a recortar la foto">
-              ✂︎ Recorte
+            <button className="btn sm" onClick={() => source && setView('cutout')} disabled={!source} title={t.editor.cutoutTitle}>
+              {t.editor.cutout}
             </button>
             <div className="seg mini">
               {(['wood', 'checker', 'dark'] as const).map((b) => (
-                <button key={b} className={bgStyle === b ? 'on' : ''} onClick={() => setBgStyle(b)} title="Fondo de la vista previa">
+                <button key={b} className={bgStyle === b ? 'on' : ''} onClick={() => setBgStyle(b)} title={t.editor.previewBg}>
                   <i className={`dot bg-${b}`} />
                 </button>
               ))}
@@ -286,20 +321,20 @@ export default function App() {
           {busy && (
             <div className="overlay">
               <div className="spinner" />
-              <p>Generando…</p>
+              <p>{t.editor.generating}</p>
             </div>
           )}
         </div>
         <aside className="panel">
           <div className="tabs">
             <button className={tab === 'accesorios' ? 'on' : ''} onClick={() => setTab('accesorios')}>
-              Accesorios
+              {t.editor.tabAccessories}
             </button>
             <button className={tab === 'borde' ? 'on' : ''} onClick={() => setTab('borde')}>
-              Borde y fondo
+              {t.editor.tabBorder}
             </button>
             <button className={tab === 'exportar' ? 'on' : ''} onClick={() => setTab('exportar')}>
-              Exportar
+              {t.editor.tabExport}
             </button>
           </div>
           <div className="panel-body">
@@ -318,7 +353,7 @@ export default function App() {
             )}
             {design && tab === 'borde' && <BorderPanel design={design} onChange={update} />}
             {tab === 'exportar' && <ExportPanel busy={busy} onPrintPng={printPng} onWhatsApp={whatsapp} onSave={saveToCollection} />}
-            <p className="hint small">Tip: arrastrá, girá y escalá la cara y los accesorios directamente sobre el sticker.</p>
+            <p className="hint small">{t.editor.tip}</p>
           </div>
         </aside>
       </div>
@@ -346,11 +381,11 @@ function Dropzone({ onFile }: { onFile: (f: File | undefined) => void }) {
       <input type="file" accept="image/*" hidden onChange={(e) => onFile(e.target.files?.[0])} />
       <div className="drop-inner">
         <div className="drop-icon">📸</div>
-        <h1>Subí una foto</h1>
+        <h1>{t.drop.title}</h1>
         <p>
-          Arrastrala acá o hacé clic. La IA recorta la cara en tu navegador — la foto no se sube a ningún lado.
+          {t.drop.line1}
           <br />
-          Si ya la tenés recortada (PNG transparente), se usa tal cual.
+          {t.drop.line2}
         </p>
       </div>
     </label>

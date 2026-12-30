@@ -39,9 +39,34 @@ export interface BackgroundSettings {
   kind: BackgroundKind;
   color: string;
   radius: number;
+  /** Decoración del círculo encendida (se llama "confetti" por compatibilidad) */
   confetti: boolean;
   confettiSeed: number;
+  /** Motivo de la decoración (sin valor = confeti) */
+  pattern?: BackdropPattern;
+  /** Paleta de la decoración (sin valor = pastel) */
+  palette?: BackdropPalette;
+  /** Color único, cuando palette === 'color' */
+  patternColor?: string;
+  /** Cantidad de piezas */
+  patternCount?: number;
+  /** Tamaño de las piezas, en % */
+  patternSize?: number;
 }
+
+export type BackdropPattern =
+  | 'confeti'
+  | 'flores'
+  | 'estrellas'
+  | 'destellos'
+  | 'corazones'
+  | 'lunares'
+  | 'burbujas'
+  | 'mariposas'
+  | 'notas'
+  | 'mezcla';
+
+export type BackdropPalette = 'pastel' | 'arcoiris' | 'dorado' | 'frio' | 'color';
 
 export interface Design {
   faceSrc: string | null; // dataURL PNG con transparencia

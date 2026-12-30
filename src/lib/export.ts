@@ -13,6 +13,22 @@ export function renderAtSize(h: StickerCanvasHandle, targetPx: number): HTMLCanv
   return h.render(targetPx / longest);
 }
 
+/** Lado más largo máximo al guardar en la colección (límites de memoria del navegador). */
+const ORIGINAL_MAX_PX = 6000;
+const ORIGINAL_MIN_PX = 1800;
+
+/**
+ * Renderiza el sticker a la resolución original de la foto: la cara queda 1:1 con
+ * los píxeles del recorte (sin achicarla), con un tope de seguridad.
+ */
+export function renderOriginal(h: StickerCanvasHandle, faceScale: number): HTMLCanvasElement | null {
+  const probe = h.render(1, { border: false });
+  if (!probe) return null;
+  const longest = Math.max(probe.width, probe.height);
+  const native = longest / Math.max(1e-6, Math.abs(faceScale));
+  return renderAtSize(h, Math.round(Math.min(ORIGINAL_MAX_PX, Math.max(ORIGINAL_MIN_PX, native))));
+}
+
 /** PNG para imprimir: incrusta 300 dpi en el archivo para que se imprima a la medida justa. */
 export async function exportPrintPng(h: StickerCanvasHandle, longestCm: number): Promise<Blob | null> {
   const c = renderAtSize(h, cmToPx(longestCm));

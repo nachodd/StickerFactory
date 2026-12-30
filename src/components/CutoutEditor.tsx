@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { t } from '../i18n';
 import { removeBackgroundLocal } from '../lib/bgRemoval';
 import { hasTransparency, imageToCanvas, loadImage } from '../lib/image';
 import { trimCanvas } from '../lib/outline';
@@ -10,17 +11,21 @@ interface Props {
 }
 
 type Tool = 'erase' | 'restore';
+/** Resolución de trabajo (IA + pincel). El resultado final usa la foto original. */
 const MAX_SIDE = 1600;
+/** Tope de seguridad para la foto original (límites de canvas del navegador). */
+const FULL_MAX_SIDE = 8000;
 const MAX_UNDO = 25;
 
 export function CutoutEditor({ source, onDone, onCancel }: Props) {
   const viewRef = useRef<HTMLCanvasElement>(null);
   const originalRef = useRef<HTMLCanvasElement | null>(null);
+  const fullRef = useRef<HTMLCanvasElement | null>(null);
   const maskRef = useRef<HTMLCanvasElement | null>(null);
   const undoRef = useRef<ImageData[]>([]);
   const drawingRef = useRef<{ x: number; y: number } | null>(null);
 
-  const [status, setStatus] = useState<{ label: string; progress: number } | null>({ label: 'Preparando…', progress: 0 });
+  const [status, setStatus] = useState<{ label: string; progress: number } | null>({ label: t.cutout.preparing, progress: 0 });
   const [error, setError] = useState<string | null>(null);
   const [tool, setTool] = useState<Tool>('erase');
   const [brush, setBrush] = useState(40);
@@ -63,7 +68,7 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
     const orig = originalRef.current;
     if (!orig) return;
     setError(null);
-    setStatus({ label: 'Recortando…', progress: 0 });
+    setStatus({ label: t.cutout.cutting, progress: 0 });
     try {
       const blob = await new Promise<Blob>((res) => orig.toBlob((b) => res(b!), 'image/png'));
       const out = await removeBackgroundLocal(blob, (label, progress) => setStatus({ label, progress }));
@@ -74,7 +79,7 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
       setStatus(null);
     } catch (e) {
       console.error(e);
-      setError('No pude quitar el fondo automáticamente. Podés usar la foto completa y borrar con el pincel.');
+      setError(t.cutout.aiFailed);
       setMaskFrom(null);
       setStatus(null);
     }
@@ -88,6 +93,7 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
       if (cancelled) return;
       const c = imageToCanvas(img, MAX_SIDE);
       originalRef.current = c;
+      fullRef.current = Math.max(img.width, img.height) > MAX_SIDE ? imageToCanvas(img, FULL_MAX_SIDE) : c;
       const view = viewRef.current!;
       view.width = c.width;
       view.height = c.height;
@@ -166,9 +172,10 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
   };
 
   const finish = () => {
-    const orig = originalRef.current;
+    const orig = fullRef.current ?? originalRef.current;
     const mask = maskRef.current;
     if (!orig || !mask) return;
+    // la máscara se hizo a resolución de trabajo: se escala sobre la foto original
     const trimmed = trimCanvas(composite(orig, mask));
     onDone(trimmed.toDataURL('image/png'));
   };
@@ -217,38 +224,37 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
       </div>
 
       <aside className="panel">
-        <h2>1 · Recortar</h2>
+        <h2>{t.cutout.title}</h2>
         <p className="hint">
-          La IA quitó el fondo. Usá el pincel para <b>borrar</b> lo que sobra (cuello, hombros, manos) o <b>restaurar</b> partes
-          que se comió (pelo, orejas).
+          {t.cutout.hint}
         </p>
         {error && <p className="error">{error}</p>}
 
         <div className="seg">
           <button className={tool === 'erase' ? 'on' : ''} onClick={() => setTool('erase')}>
-            Borrar
+            {t.cutout.erase}
           </button>
           <button className={tool === 'restore' ? 'on' : ''} onClick={() => setTool('restore')}>
-            Restaurar
+            {t.cutout.restore}
           </button>
         </div>
 
         <label className="field">
-          <span>Tamaño del pincel · {brush}px</span>
+          <span>{t.cutout.brushSize(brush)}</span>
           <input type="range" min={6} max={160} value={brush} onChange={(e) => setBrush(+e.target.value)} />
         </label>
 
         <label className="check">
           <input type="checkbox" checked={showGhost} onChange={(e) => setShowGhost(e.target.checked)} />
-          Mostrar la foto original de fondo (tenue)
+          {t.cutout.showOriginal}
         </label>
 
         <div className="row">
           <button className="btn" onClick={undo} disabled={undoCount === 0}>
-            ↶ Deshacer
+            {t.cutout.undo}
           </button>
           <button className="btn" onClick={runAI} disabled={!!status}>
-            Recortar con IA otra vez
+            {t.cutout.retryAi}
           </button>
         </div>
         <button
@@ -259,16 +265,16 @@ export function CutoutEditor({ source, onDone, onCancel }: Props) {
           }}
           disabled={!!status}
         >
-          Usar la foto entera (sin quitar fondo)
+          {t.cutout.useWhole}
         </button>
 
         <div className="spacer" />
         <div className="row">
           <button className="btn ghost" onClick={onCancel}>
-            Cancelar
+            {t.cutout.cancel}
           </button>
           <button className="btn primary" onClick={finish} disabled={!!status}>
-            Listo, a decorar →
+            {t.cutout.done}
           </button>
         </div>
       </aside>
@@ -283,6 +289,7 @@ function composite(orig: HTMLCanvasElement, mask: HTMLCanvasElement) {
   const ctx = c.getContext('2d')!;
   ctx.drawImage(orig, 0, 0);
   ctx.globalCompositeOperation = 'destination-in';
-  ctx.drawImage(mask, 0, 0);
+  ctx.imageSmoothingQuality = 'high';
+  ctx.drawImage(mask, 0, 0, c.width, c.height);
   return c;
 }
